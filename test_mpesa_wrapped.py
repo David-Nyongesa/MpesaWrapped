@@ -52,9 +52,14 @@ def test_money_received_excludes_fuliza():
     assert mw.money_received(sample_frame()) == 1000.0
 
 
-def test_anonymise_removes_real_details():
-    original = sample_frame()
-    text = mw.anonymise(original).to_csv()
-    for secret in ["JOHN ROE", "JANE DOE", "456", "123", "REAL"]:
-        assert secret not in text
-    assert original.equals(sample_frame())
+def test_sample_data_is_invented_and_repeatable():
+    first = mw.sample_transactions()
+    assert set(first["Receipt"]) == {"SAMPLE0000"}
+    assert first.equals(mw.sample_transactions())
+
+
+def test_sample_flag_needs_no_statement(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("sys.argv", ["mpesa_wrapped.py", "--sample"])
+    mw.main()
+    assert (tmp_path / mw.SAMPLE_IMAGE).is_file()

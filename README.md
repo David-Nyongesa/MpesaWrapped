@@ -4,6 +4,10 @@ A Python script that turns a password-protected M-Pesa PDF statement into a year
 
 Everything runs on your own computer. The script does not send your data anywhere.
 
+![Sample summary card built from invented data](sample_card.png)
+
+*Sample card made from invented data.*
+
 ## Features
 
 - Money received and money out
@@ -43,15 +47,17 @@ Without a path, it looks for `statement.pdf` in the current folder. Enter the PD
 ### Sample card
 
 ```bash
-python mpesa_wrapped.py path/to/statement.pdf --anonymise
+python mpesa_wrapped.py --sample
 ```
 
-This creates `sample_card.png` with made-up names, numbers and amounts. The terminal shows the sample figures, apart from the statement check, which shows your real totals. Months and the number of transactions are kept. Open the image and check it before sharing.
+This creates `sample_card.png` from invented transactions. No statement or password is needed.
 
 ## Tests
 
 ```bash
 pip install -r requirements-dev.txt
+ruff check .
+ruff format --check .
 pytest
 ```
 
@@ -85,5 +91,9 @@ The statement, CSV and card contain personal financial details, including other 
 - A statement layout that differs significantly may not be read.
 - Masked phone numbers stay masked.
 - "Money out" includes fees and Fuliza repayments.
+
+## License
+
+Released under the [MIT License](LICENSE).
 
 This is an independent project and is not affiliated with or endorsed by Safaricom.

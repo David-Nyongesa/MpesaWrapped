@@ -306,35 +306,61 @@ def money_received(df):
     return df.loc[~is_fuliza, "Paid_In"].sum()
 
 
-def anonymise(df):
-    """Return a copy with made-up names, numbers and amounts, safe to share."""
-    fake = df.copy()
-    aliases = {}
-    for i, row in df.iterrows():
-        details = row["Details"].lower()
-        is_charge = "charge" in details
-        if "overdraft of credit" in details:
-            label = "OverDraft of Credit Party"
-            entity = f"{label}|"
-        elif "od loan" in details:
-            label = "OD Loan Repayment"
-            entity = f"{label}|"
-        elif is_charge:
-            label = "Transfer Charge"
-            entity = f"{label}|"
-        else:
-            label = "Payment"
-            n = aliases.setdefault(row["Entity"], len(aliases) + 1)
-            entity = f"Sample Contact {n}|07******{n % 1000:03d}"
+def sample_transactions():
+    """Invent a year of transactions for the demo card. No statement is read."""
+    rng = random.Random(2026)  # fixed seed, so the card is the same every run
+    rows = []
 
-        fake.loc[i, "Details"] = label
-        fake.loc[i, "Entity"] = entity
-        fake.loc[i, "Receipt"] = "SAMPLE0000"
-        for column in ["Paid_In", "Withdrawn"]:
-            if row[column] > 0:
-                top = 100 if is_charge else 5000
-                fake.loc[i, column] = float(random.randint(5, top))
-    return fake
+    def add(details, paid_in=0, withdrawn=0):
+        month = rng.randint(1, 12)
+        date = pd.Timestamp(2026, month, rng.randint(1, 28))
+        rows.append(
+            {
+                "Receipt": "SAMPLE0000",
+                "Date": date,
+                "Details": details,
+                "Paid_In": float(paid_in),
+                "Withdrawn": float(withdrawn),
+                "Entity": extract_recipient(details),
+                "Month": date.strftime("%Y-%m"),
+            }
+        )
+
+    senders = ["EMPLOYER", "CLIENT ONE", "CLIENT TWO", "FRIEND A", "FRIEND B"]
+    senders += ["FAMILY A", "FAMILY B", "CHAMA", "ROOMMATE", "SIDE GIG"]
+    for n, name in enumerate(senders, start=1):
+        for _ in range(rng.randint(4, 14)):
+            add(
+                f"Funds received from 07******{n:03d} - SAMPLE {name}",
+                paid_in=rng.randrange(500, 6000, 50),
+            )
+
+    payees = [
+        "Merchant Payment to 000101 - SAMPLE SUPERMARKET",
+        "Merchant Payment to 000102 - SAMPLE CAFE",
+        "Merchant Payment to 000103 - SAMPLE FUEL STATION",
+        "Merchant Payment to 000104 - SAMPLE PHARMACY",
+        "Pay Bill to 000201 - SAMPLE POWER Acc. 0001",
+        "Pay Bill to 000202 - SAMPLE WATER Acc. 0002",
+        "Pay Bill to 000203 - SAMPLE INTERNET Acc. 0003",
+        "Customer Transfer to 07******101 - SAMPLE LANDLORD",
+        "Customer Transfer to 07******102 - SAMPLE MAMA MBOGA",
+        "Customer Transfer to 07******103 - SAMPLE BODA RIDER",
+    ]
+    for details in payees:
+        for _ in range(rng.randint(8, 24)):
+            add(details, withdrawn=rng.randrange(100, 2500, 10))
+            if "Transfer" in details:
+                add("Customer Transfer of Funds Charge", withdrawn=rng.choice([7, 13]))
+
+    for _ in range(9):
+        amount = rng.randrange(100, 900, 10)
+        add("OverDraft of Credit Party", paid_in=amount)
+        add("OD Loan Repayment to 232323 - M-PESA Overdraw", withdrawn=amount)
+    for _ in range(30):
+        add("Airtime Purchase", withdrawn=rng.choice([20, 50, 100]))
+
+    return pd.DataFrame(rows, columns=COLUMNS)
 
 
 def generate_wrapped(df, output_image=OUTPUT_IMAGE):
@@ -411,25 +437,24 @@ def parse_args(argv=None):
         "pdf", nargs="?", default=PDF_FILE, help=f"statement PDF (default: {PDF_FILE})"
     )
     parser.add_argument(
-        "--anonymise",
+        "--sample",
         action="store_true",
-        help=f"make {SAMPLE_IMAGE} with fake names, numbers and amounts",
+        help=f"make {SAMPLE_IMAGE} from invented data (no statement needed)",
     )
     return parser.parse_args(argv)
 
 
 def main():
     args = parse_args()
+    if args.sample:
+        generate_wrapped(sample_transactions(), SAMPLE_IMAGE)
+        return
     if not Path(args.pdf).is_file():
         raise SystemExit(f"File not found: {args.pdf}")
 
     df = parse_mpesa_pdf(args.pdf, getpass("PDF password: "))
     if df.empty:
         raise SystemExit("No transactions found. The table layout may differ.")
-
-    if args.anonymise:
-        generate_wrapped(anonymise(df), SAMPLE_IMAGE)
-        return
 
     df.to_csv(EXPORT_CSV, index=False)
     print(f"Saved full cleaned data to {EXPORT_CSV}")
